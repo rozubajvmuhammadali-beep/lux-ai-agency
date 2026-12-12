@@ -15,7 +15,7 @@ BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
 WEBHOOK_SECRET = os.getenv("TELEGRAM_WEBHOOK_SECRET", "").strip()
 ADMIN_USER = os.getenv("ADMIN_USER", "admin")
 ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "")
-PUBLIC_URL = os.getenv("RENDER_EXTERNAL_URL", "https://lux-ai-agency.onrender.com").strip().rstrip("/")
+PUBLIC_URL = "https://lux-ai-agency.onrender.com"
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(APP_NAME)
