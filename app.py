@@ -1,0 +1,220 @@
+import os
+import sqlite3
+import secrets
+from datetime import datetime, timezone
+from typing import Optional
+
+import httpx
+from fastapi import FastAPI, Request, HTTPException, Depends
+from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.security import HTTPBasic, HTTPBasicCredentials
+
+APP_NAME = "Lux AI Agency"
+DB_PATH = os.getenv("DB_PATH", "lux_ai_agency.db")
+BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "")
+WEBHOOK_SECRET = os.getenv("TELEGRAM_WEBHOOK_SECRET", "")
+ADMIN_USER = os.getenv("ADMIN_USER", "admin")
+ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "")
+
+app = FastAPI(title=APP_NAME)
+security = HTTPBasic()
+
+
+def db():
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+
+def init_db():
+    with db() as conn:
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS orders (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                telegram_id TEXT,
+                customer_name TEXT,
+                message TEXT NOT NULL,
+                language TEXT DEFAULT 'unknown',
+                status TEXT DEFAULT 'new',
+                created_at TEXT NOT NULL
+            )
+        """)
+
+
+init_db()
+
+
+def require_admin(credentials: HTTPBasicCredentials = Depends(security)):
+    user_ok = secrets.compare_digest(credentials.username, ADMIN_USER)
+    pass_ok = bool(ADMIN_PASSWORD) and secrets.compare_digest(
+        credentials.password, ADMIN_PASSWORD
+    )
+    if not (user_ok and pass_ok):
+        raise HTTPException(
+            status_code=401,
+            detail="Admin login required",
+            headers={"WWW-Authenticate": "Basic"},
+        )
+    return credentials.username
+
+
+async def telegram_send(chat_id: int, text: str):
+    if not BOT_TOKEN:
+        return
+    url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage"
+    async with httpx.AsyncClient(timeout=15) as client:
+        await client.post(url, json={"chat_id": chat_id, "text": text})
+
+
+@app.get("/", response_class=HTMLResponse)
+async def home():
+    return """
+    <!doctype html><html lang="uz"><head><meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>Lux AI Agency</title>
+    <style>
+    *{box-sizing:border-box}body{margin:0;background:#f4f6fb;color:#182033;
+    font:16px system-ui,-apple-system,Segoe UI,sans-serif}
+    header{background:#111827;color:white;padding:24px 18px}
+    main{max-width:900px;margin:22px auto;padding:0 14px}
+    .card{background:white;border-radius:16px;padding:20px;margin:14px 0;
+    box-shadow:0 4px 18px #1720330c}
+    h1{font-size:24px;margin:0 0 6px}h2{font-size:18px;margin:0 0 12px}
+    .muted{color:#667085}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+    .number{font-size:28px;font-weight:700}a{color:#2563eb}
+    @media(max-width:560px){.grid{grid-template-columns:1fr}}
+    </style></head><body><header><h1>Lux AI Agency</h1>
+    <div>Ҳужжат хизматлари ва буюртмалар бошқаруви</div></header>
+    <main><section class="card"><h2>Хуш келибсиз!</h2>
+    <p class="muted">Тизим ишлаяпти. Telegram бот улангандан кейин мижозлар
+    буюртмаларини шу ерга юбориши мумкин.</p></section>
+    <section class="grid">
+    <div class="card"><div class="muted">Тизим ҳолати</div><div class="number">Online</div></div>
+    <div class="card"><div class="muted">Хизматлар</div><div class="number">Word · Excel · PDF</div></div>
+    <div class="card"><div class="muted">Бошқарув</div><div class="number"><a href="/admin">Кириш</a></div></div>
+    </section><section class="card"><h2>Буюртма бериш</h2>
+    <p>Telegram бот: <a href="https://t.me/LuxAIAgencyBot">@LuxAIAgencyBot</a></p>
+    <p class="muted">Админ панели логин ва парол билан ҳимояланган.</p>
+    </section></main></body></html>
+    """
+
+
+@app.get("/health")
+async def health():
+    return {"status": "ok", "app": APP_NAME}
+
+
+@app.post("/telegram/webhook")
+async def telegram_webhook(request: Request):
+    if WEBHOOK_SECRET:
+        supplied = request.headers.get("X-Telegram-Bot-Api-Secret-Token", "")
+        if not secrets.compare_digest(supplied, WEBHOOK_SECRET):
+            raise HTTPException(status_code=403, detail="Invalid webhook secret")
+
+    update = await request.json()
+    message = update.get("message") or update.get("edited_message")
+    if not message or not message.get("text"):
+        return {"ok": True}
+
+    chat = message.get("chat", {})
+    sender = message.get("from", {})
+    chat_id = chat.get("id")
+    text = message["text"].strip()
+    if not chat_id:
+        return {"ok": True}
+
+    if text.startswith("/start"):
+        reply = (
+            "Салом! Lux AI Agency'га хуш келибсиз.\n"
+            "Word, Excel ёки PDF ҳужжат бўйича буюртмангизни ёзинг.\n"
+            "Масалан: 'Word ҳужжатини тайёрлаш керак'."
+        )
+        await telegram_send(chat_id, reply)
+        return {"ok": True}
+
+    name = " ".join(
+        part for part in [sender.get("first_name", ""), sender.get("last_name", "")]
+        if part
+    ) or "Telegram мижоз"
+    with db() as conn:
+        conn.execute(
+            """INSERT INTO orders
+            (telegram_id, customer_name, message, language, status, created_at)
+            VALUES (?, ?, ?, ?, 'new', ?)""",
+            (
+                str(sender.get("id", "")),
+                name,
+                text[:5000],
+                "auto",
+                datetime.now(timezone.utc).isoformat(),
+            ),
+        )
+    await telegram_send(
+        chat_id,
+        "Буюртмангиз қабул қилинди! Администратор кўриб чиқади. Раҳмат."
+    )
+    return {"ok": True}
+
+
+@app.get("/admin", response_class=HTMLResponse)
+async def admin_page(_: str = Depends(require_admin)):
+    return """
+    <!doctype html><html lang="uz"><head><meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>Lux AI Agency — Admin</title>
+    <style>
+    body{font:15px system-ui;background:#f4f6fb;margin:0;color:#182033}
+    main{max-width:1000px;margin:24px auto;padding:0 14px}
+    .card{background:white;padding:18px;border-radius:14px;margin-bottom:14px}
+    .stats{display:flex;gap:12px;flex-wrap:wrap}.stat{flex:1;min-width:130px}
+    .n{font-size:26px;font-weight:700}table{width:100%;border-collapse:collapse}
+    th,td{text-align:left;padding:10px;border-bottom:1px solid #eee;vertical-align:top}
+    .scroll{overflow:auto}button{padding:8px 12px;border:0;border-radius:8px;background:#182033;color:white}
+    </style></head><body><main><h1>Lux AI Agency — Бошқарув</h1>
+    <div class="stats">
+    <div class="card stat">Жами буюртмалар<div class="n" id="total">—</div></div>
+    <div class="card stat">Янги буюртмалар<div class="n" id="new">—</div></div>
+    <div class="card stat">Бажарилган<div class="n" id="done">—</div></div>
+    </div><section class="card"><button onclick="loadOrders()">Янгилаш</button>
+    <h2>Буюртмалар</h2><div class="scroll"><table><thead><tr>
+    <th>ID</th><th>Мижоз</th><th>Буюртма</th><th>Ҳолати</th><th>Сана</th>
+    </tr></thead><tbody id="rows"><tr><td colspan="5">Юкланмоқда...</td></tr></tbody></table></div>
+    </section><p><a href="/">Асосий саҳифа</a></p></main>
+    <script>
+    async function loadOrders(){
+      const r=await fetch('/admin/orders.json');
+      if(!r.ok){document.getElementById('rows').innerHTML='<tr><td colspan="5">Маълумот олинмади</td></tr>';return}
+      const d=await r.json();
+      document.getElementById('total').textContent=d.total;
+      document.getElementById('new').textContent=d.new;
+      document.getElementById('done').textContent=d.done;
+      document.getElementById('rows').innerHTML=d.orders.map(o=>
+        '<tr><td>'+o.id+'</td><td>'+esc(o.customer_name)+'</td><td>'+esc(o.message)+
+        '</td><td>'+esc(o.status)+'</td><td>'+esc(o.created_at)+'</td></tr>'
+      ).join('') || '<tr><td colspan="5">Ҳозирча буюртмалар йўқ</td></tr>';
+    }
+    function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+    loadOrders();
+    </script></body></html>
+    """
+
+
+@app.get("/admin/orders.json")
+async def admin_orders(_: str = Depends(require_admin)):
+    with db() as conn:
+        rows = conn.execute(
+            "SELECT * FROM orders ORDER BY id DESC LIMIT 200"
+        ).fetchall()
+        total = conn.execute("SELECT COUNT(*) FROM orders").fetchone()[0]
+        new_count = conn.execute(
+            "SELECT COUNT(*) FROM orders WHERE status='new'"
+        ).fetchone()[0]
+        done_count = conn.execute(
+            "SELECT COUNT(*) FROM orders WHERE status='done'"
+        ).fetchone()[0]
+    return JSONResponse({
+        "total": total,
+        "new": new_count,
+        "done": done_count,
+        "orders": [dict(row) for row in rows],
+    })
