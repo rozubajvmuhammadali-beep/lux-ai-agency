@@ -11,11 +11,11 @@ from fastapi.security import HTTPBasic, HTTPBasicCredentials
 
 APP_NAME = "Lux AI Agency"
 DB_PATH = os.getenv("DB_PATH", "lux_ai_agency.db")
-BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "")
-WEBHOOK_SECRET = os.getenv("TELEGRAM_WEBHOOK_SECRET", "")
+BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
+WEBHOOK_SECRET = os.getenv("TELEGRAM_WEBHOOK_SECRET", "").strip()
 ADMIN_USER = os.getenv("ADMIN_USER", "admin")
 ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "")
-PUBLIC_URL = os.getenv("RENDER_EXTERNAL_URL", "https://lux-ai-agency.onrender.com")
+PUBLIC_URL = os.getenv("RENDER_EXTERNAL_URL", "https://lux-ai-agency.onrender.com").strip().rstrip("/")
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(APP_NAME)
