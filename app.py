@@ -18,6 +18,7 @@ ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "")
 PUBLIC_URL = "https://lux-ai-agency.onrender.com"
 
 logging.basicConfig(level=logging.INFO)
+logging.getLogger("httpx").setLevel(logging.WARNING)
 logger = logging.getLogger(APP_NAME)
 
 app = FastAPI(title=APP_NAME)
