@@ -1,8 +1,8 @@
 import os
 import sqlite3
 import secrets
+import logging
 from datetime import datetime, timezone
-from typing import Optional
 
 import httpx
 from fastapi import FastAPI, Request, HTTPException, Depends
@@ -15,6 +15,10 @@ BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "")
 WEBHOOK_SECRET = os.getenv("TELEGRAM_WEBHOOK_SECRET", "")
 ADMIN_USER = os.getenv("ADMIN_USER", "admin")
 ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "")
+PUBLIC_URL = os.getenv("RENDER_EXTERNAL_URL", "https://lux-ai-agency.onrender.com")
+
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(APP_NAME)
 
 app = FastAPI(title=APP_NAME)
 security = HTTPBasic()
@@ -42,6 +46,32 @@ def init_db():
 
 
 init_db()
+
+
+@app.on_event("startup")
+async def register_telegram_webhook():
+    if not BOT_TOKEN:
+        logger.info("Telegram bot token is not configured; webhook setup skipped.")
+        return
+    payload = {
+        "url": f"{PUBLIC_URL}/telegram/webhook",
+        "allowed_updates": ["message"],
+    }
+    if WEBHOOK_SECRET:
+        payload["secret_token"] = WEBHOOK_SECRET
+    try:
+        async with httpx.AsyncClient(timeout=20) as client:
+            response = await client.post(
+                f"https://api.telegram.org/bot{BOT_TOKEN}/setWebhook",
+                json=payload,
+            )
+            result = response.json()
+        if response.is_success and result.get("ok"):
+            logger.info("Telegram webhook registered successfully.")
+        else:
+            logger.error("Telegram webhook registration failed (HTTP %s).", response.status_code)
+    except Exception as exc:
+        logger.error("Telegram webhook registration encountered an error: %s", type(exc).__name__)
 
 
 def require_admin(credentials: HTTPBasicCredentials = Depends(security)):
@@ -101,7 +131,7 @@ async def home():
 
 @app.get("/health")
 async def health():
-    return {"status": "ok", "app": APP_NAME}
+    return {"status": "ok", "app": APP_NAME, "telegram_configured": bool(BOT_TOKEN)}
 
 
 @app.post("/telegram/webhook")
