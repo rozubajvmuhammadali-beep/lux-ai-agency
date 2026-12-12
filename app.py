@@ -264,21 +264,26 @@ async def admin_page(_: str = Depends(require_admin)):
     <div class="card stat">Бажарилган<div class="n" id="done">—</div></div>
     </div><section class="card"><button onclick="loadOrders()">Янгилаш</button>
     <h2>Буюртмалар</h2><div class="scroll"><table><thead><tr>
-    <th>ID</th><th>Мижоз</th><th>Буюртма</th><th>Ҳолати</th><th>Сана</th>
+    <th>ID</th><th>Мижоз</th><th>Буюртма</th><th>Ҳолати</th><th>Сана</th><th>Бошқарув</th>
     </tr></thead><tbody id="rows"><tr><td colspan="5">Юкланмоқда...</td></tr></tbody></table></div>
     </section><p><a href="/">Асосий саҳифа</a></p></main>
     <script>
     async function loadOrders(){
       const r=await fetch('/admin/orders.json');
-      if(!r.ok){document.getElementById('rows').innerHTML='<tr><td colspan="5">Маълумот олинмади</td></tr>';return}
+      if(!r.ok){document.getElementById('rows').innerHTML='<tr><td colspan="6">Маълумот олинмади</td></tr>';return}
       const d=await r.json();
       document.getElementById('total').textContent=d.total;
       document.getElementById('new').textContent=d.new;
       document.getElementById('done').textContent=d.done;
       document.getElementById('rows').innerHTML=d.orders.map(o=>
         '<tr><td>'+o.id+'</td><td>'+esc(o.customer_name)+'</td><td>'+esc(o.message)+
-        '</td><td>'+esc(o.status)+'</td><td>'+esc(o.created_at)+'</td></tr>'
-      ).join('') || '<tr><td colspan="5">Ҳозирча буюртмалар йўқ</td></tr>';
+        '</td><td>'+esc(o.status)+'</td><td>'+esc(o.created_at)+'</td><td><button onclick="setStatus('+o.id+',\'approved\')">Тасдиқлаш</button> <button onclick="setStatus('+o.id+',\'rejected\')">Рад этиш</button> <button onclick="setStatus('+o.id+',\'done\')">Бажарилди</button></td></tr>'
+      ).join('') || '<tr><td colspan="6">Ҳозирча буюртмалар йўқ</td></tr>';
+    }
+    async function setStatus(id,status){
+      const r=await fetch('/admin/orders/'+id+'/status',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({status})});
+      if(!r.ok){alert('Ҳолатни сақлаб бўлмади');return}
+      await loadOrders();
     }
     function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
     loadOrders();
@@ -305,3 +310,19 @@ async def admin_orders(_: str = Depends(require_admin)):
         "done": done_count,
         "orders": [dict(row) for row in rows],
     })
+
+
+@app.post("/admin/orders/{order_id}/status")
+async def update_order_status(order_id: int, request: Request, _: str = Depends(require_admin)):
+    data = await request.json()
+    status = data.get("status") if isinstance(data, dict) else None
+    if status not in {"approved", "rejected", "in_progress", "done"}:
+        raise HTTPException(status_code=400, detail="Invalid order status")
+    with db() as conn:
+        cursor = conn.execute(
+            "UPDATE orders SET status=? WHERE id=?",
+            (status, order_id),
+        )
+        if cursor.rowcount == 0:
+            raise HTTPException(status_code=404, detail="Order not found")
+    return {"ok": True, "order_id": order_id, "status": status}
