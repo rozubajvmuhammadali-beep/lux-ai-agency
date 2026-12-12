@@ -97,6 +97,45 @@ async def telegram_send(chat_id: int, text: str):
         await client.post(url, json={"chat_id": chat_id, "text": text})
 
 
+def detect_language(text: str, telegram_language: str = "") -> str:
+    code = (telegram_language or "").lower().split("-")[0]
+    value = text.lower()
+    if any(ch in value for ch in "ңөү"):
+        return "ky"
+    if any(ch in value for ch in "ғқҳў"):
+        return "uz"
+    if any(word in value for word in ("привет", "здравствуйте", "нужно", "сделай", "документ", "пожалуйста", "спасибо")):
+        return "ru"
+    if any(word in value for word in ("salom", "kerak", "iltimos", "tayyorla", "hujjat", "menga", "uchun", "rahmat")):
+        return "uz"
+    if any(word in value for word in ("hello", "please", "need", "document", "thank", "convert", "create")):
+        return "en"
+    if any("а" <= ch <= "я" for ch in value):
+        return "ru"
+    if any("a" <= ch <= "z" for ch in value):
+        return "uz"
+    return code if code in {"ru", "uz", "ky", "en"} else "ru"
+
+
+REPLIES = {
+    "ru": {
+        "welcome": "Здравствуйте! Добро пожаловать в Lux AI Agency. Напишите, какой документ вам нужен: Word, Excel или PDF. Например: «Нужно подготовить документ Word».",
+        "accepted": "Ваш заказ принят! Администратор рассмотрит его. Спасибо.",
+    },
+    "uz": {
+        "welcome": "Салом! Lux AI Agency'га хуш келибсиз. Word, Excel ёки PDF ҳужжат бўйича буюртмангизни ёзинг. Масалан: «Word ҳужжатини тайёрлаш керак».",
+        "accepted": "Буюртмангиз қабул қилинди! Администратор кўриб чиқади. Раҳмат.",
+    },
+    "ky": {
+        "welcome": "Саламатсызбы! Lux AI Agency'ге кош келиңиз. Word, Excel же PDF документ боюнча буйрутмаңызды жазыңыз. Мисалы: «Word документин даярдоо керек».",
+        "accepted": "Буйрутмаңыз кабыл алынды! Администратор карап чыгат. Рахмат.",
+    },
+    "en": {
+        "welcome": "Hello! Welcome to Lux AI Agency. Please describe your Word, Excel, or PDF document request. For example: “I need a Word document prepared.”",
+        "accepted": "Your request has been received! An administrator will review it. Thank you.",
+    },
+}
+
 @app.get("/", response_class=HTMLResponse)
 async def home():
     return """
@@ -154,13 +193,9 @@ async def telegram_webhook(request: Request):
     if not chat_id:
         return {"ok": True}
 
-    if text.startswith("/start"):
-        reply = (
-            "Салом! Lux AI Agency'га хуш келибсиз.\n"
-            "Word, Excel ёки PDF ҳужжат бўйича буюртмангизни ёзинг.\n"
-            "Масалан: 'Word ҳужжатини тайёрлаш керак'."
-        )
-        await telegram_send(chat_id, reply)
+    language = detect_language(text, sender.get("language_code", ""))
+    if text.startswith("/start") or text.startswith("/help"):
+        await telegram_send(chat_id, REPLIES[language]["welcome"])
         return {"ok": True}
 
     name = " ".join(
@@ -176,14 +211,11 @@ async def telegram_webhook(request: Request):
                 str(sender.get("id", "")),
                 name,
                 text[:5000],
-                "auto",
+                language,
                 datetime.now(timezone.utc).isoformat(),
             ),
         )
-    await telegram_send(
-        chat_id,
-        "Буюртмангиз қабул қилинди! Администратор кўриб чиқади. Раҳмат."
-    )
+    await telegram_send(chat_id, REPLIES[language]["accepted"])
     return {"ok": True}
 
 
