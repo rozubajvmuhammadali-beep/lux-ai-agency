@@ -16,6 +16,7 @@ WEBHOOK_SECRET = os.getenv("TELEGRAM_WEBHOOK_SECRET", "").strip()
 ADMIN_USER = os.getenv("ADMIN_USER", "admin")
 ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "")
 PUBLIC_URL = "https://lux-ai-agency.onrender.com"
+CLAY_WEBHOOK_URL = os.getenv("CLAY_WEBHOOK_URL", "").strip()
 
 logging.basicConfig(level=logging.INFO)
 logging.getLogger("httpx").setLevel(logging.WARNING)
@@ -95,6 +96,27 @@ async def telegram_send(chat_id: int, text: str):
     url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage"
     async with httpx.AsyncClient(timeout=15) as client:
         await client.post(url, json={"chat_id": chat_id, "text": text})
+
+
+async def clay_forward_order(order_text: str, language: str, order_id: int):
+    if not CLAY_WEBHOOK_URL:
+        logger.info("Clay webhook is not configured; order remains in the local order list.")
+        return
+    payload = {
+        "source": "Telegram",
+        "order_text": order_text[:5000],
+        "language": language,
+        "customer_ref": f"telegram-order-{order_id}",
+    }
+    try:
+        async with httpx.AsyncClient(timeout=15) as client:
+            response = await client.post(CLAY_WEBHOOK_URL, json=payload)
+        if response.is_success:
+            logger.info("Order %s forwarded to the review workflow.", order_id)
+        else:
+            logger.warning("Clay webhook returned HTTP %s for order %s.", response.status_code, order_id)
+    except Exception as exc:
+        logger.warning("Clay forwarding failed for order %s (%s).", order_id, type(exc).__name__)
 
 
 def detect_language(text: str, telegram_language: str = "") -> str:
@@ -203,7 +225,7 @@ async def telegram_webhook(request: Request):
         if part
     ) or "Telegram мижоз"
     with db() as conn:
-        conn.execute(
+        cursor = conn.execute(
             """INSERT INTO orders
             (telegram_id, customer_name, message, language, status, created_at)
             VALUES (?, ?, ?, ?, 'new', ?)""",
@@ -215,6 +237,8 @@ async def telegram_webhook(request: Request):
                 datetime.now(timezone.utc).isoformat(),
             ),
         )
+        order_id = cursor.lastrowid
+    await clay_forward_order(text, language, order_id)
     await telegram_send(chat_id, REPLIES[language]["accepted"])
     return {"ok": True}
 
