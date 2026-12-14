@@ -43,40 +43,42 @@ function ask(text){
  if(!text.trim())return;
  add(text,'user');
  const d=data[lang.value];
- const s=text.toLocaleLowerCase(lang.value==='ky'?'ky-KG':lang.value==='ru'?'ru-RU':'en-US').replace(/[ё]/g,'е').replace(/[?!.,:;()]/g,' ').replace(/\\s+/g,' ').trim();
- let ans=d.fallback;
- const intents={
+ const s=text.toLocaleLowerCase(lang.value==='ky'?'ky-KG':lang.value==='ru'?'ru-RU':'en-US')
+  .replace(/[ё]/g,'е').replace(/[?!.,:;()]/g,' ').replace(/\\s+/g,' ').trim();
+ const special={
   ru:{
-   status:['статус','проверить заявку','проверить статус','моя заявка','моей заявки','заявки провер'],
-   identity:['вы официальный','официальный бот','вы бот uca','вы представляете uca']
+   status:{keys:['статус','проверить заявку','проверить статус','моя заявка','моей заявки','заявки провер'],title:'Статус заявки',answer:'Я не могу проверить статус вашей заявки: этот демонстрационный прототип не подключён к личным системам UCA. Пожалуйста, обратитесь напрямую в приёмную комиссию: admissions@ucentralasia.org. Не отправляйте сюда пароль или личные документы.'},
+   identity:{keys:['вы официальный','официальный бот','вы бот uca','вы представляете uca'],title:'Официальный статус бота',answer:'Нет. Я — независимый демонстрационный прототип Lux AI Agency, а не официальный бот UCA. Я не связан с системами университета.'}
   },
   ky:{
-   status:['статус','арызымдын статусу','арыздын абалын','арызымды текшер','текшерип бер'],
-   identity:['расмий бот','ucaнын бот','ucaнын өкүлү']
+   status:{keys:['статус','арызымдын статусу','арыздын абалын','арызымды текшер','текшерип бер'],title:'Арыздын статусу',answer:'Мен арызыңыздын статусун текшере албайм: бул демо-прототип UCAнын жеке системаларына туташкан эмес. Кабыл алуу комиссиясына түз кайрылыңыз: admissions@ucentralasia.org. Бул жерге сырсөз же жеке документтерди жөнөтпөңүз.'},
+   identity:{keys:['расмий бот','ucaнын бот','ucaнын өкүлү'],title:'Боттун расмийлиги',answer:'Жок. Мен Lux AI Agency тарабынан жасалган көз карандысыз демо-прототипмин, UCAнын расмий боту эмесмин. Университеттин системаларына туташкан эмесмин.'}
   },
   en:{
-   status:['application status','check my application','status of my application','check the status'],
-   identity:['official bot','are you uca','represent uca']
+   status:{keys:['application status','check my application','status of my application','check the status'],title:'Application status',answer:'I can’t check your application status because this demo is not connected to UCA’s private systems. Please contact the Admissions Office directly at admissions@ucentralasia.org. Do not share passwords or personal documents here.'},
+   identity:{keys:['official bot','are you uca','represent uca'],title:'Bot identity',answer:'No. I am an independent Lux AI Agency demo prototype, not an official UCA bot. I am not connected to the university’s systems.'}
   }
  }[lang.value];
- if(intents.status.some(k=>s.includes(k))){
-  ans=({
-   ru:'Я не могу проверить статус вашей заявки: этот демонстрационный прототип не подключён к личным системам UCA. Пожалуйста, обратитесь напрямую в приёмную комиссию: admissions@ucentralasia.org. Не отправляйте сюда пароль или личные документы.',
-   ky:'Мен арызыңыздын статусун текшере албайм: бул демо-прототип UCAнын жеке системаларына туташкан эмес. Кабыл алуу комиссиясына түз кайрылыңыз: admissions@ucentralasia.org. Бул жерге сырсөз же жеке документтерди жөнөтпөңүз.',
-   en:'I can’t check your application status because this demo is not connected to UCA’s private systems. Please contact the Admissions Office directly at admissions@ucentralasia.org. Do not share passwords or personal documents here.'
-  })[lang.value];
- } else if(intents.identity.some(k=>s.includes(k))){
-  ans=({
-   ru:'Нет. Я — независимый демонстрационный прототип Lux AI Agency, а не официальный бот UCA. Я не связан с системами университета.',
-   ky:'Жок. Мен Lux AI Agency тарабынан жасалган көз карандысыз демо-прототипмин, UCAнын расмий боту эмесмин. Университеттин системаларына туташкан эмесмин.',
-   en:'No. I am an independent Lux AI Agency demo prototype, not an official UCA bot. I am not connected to the university’s systems.'
-  })[lang.value];
- } else {
-  for(const [keys,a] of d.answers){
-   if(keys.some(k=>s.includes(k))){ans=a;break;}
-  }
+ const headings={
+  ru:['Программы','Документы','Сроки приёма','Стоимость и гранты','Подача заявки','Кампусы','Вступительный тест','Контакты'],
+  ky:['Программалар','Документтер','Кабыл алуу мөөнөтү','Окуу акысы жана гранттар','Арыз берүү','Кампустар','Кабыл алуу тести','Байланыш'],
+  en:['Programmes','Documents','Admissions deadlines','Fees and scholarships','How to apply','Campuses','Admissions test','Contact']
+ }[lang.value];
+ const sections=[];
+ for(const name of ['status','identity']){
+  if(special[name].keys.some(k=>s.includes(k)))sections.push({title:special[name].title,answer:special[name].answer});
  }
- add(ans,'bot');
+ d.answers.forEach(([keys,answer],i)=>{
+  if(keys.some(k=>s.includes(k)))sections.push({title:headings[i],answer});
+ });
+ let reply;
+ if(sections.length){
+  const intro={ru:'Я распознал несколько тем в вашем сообщении. Ответы по каждому пункту:',ky:'Билдирүүңүздөн бир нече теманы аныктадым. Ар бирине жооп:',en:'I found several topics in your message. Here are the answers:'}[lang.value];
+  reply=intro+'\\n\\n'+sections.map((x,i)=>(i+1)+'. '+x.title+'\\n'+x.answer).join('\\n\\n');
+ }else{
+  reply=d.fallback;
+ }
+ add(reply,'bot');
  q.value='';
 }
 form.addEventListener('submit',e=>{e.preventDefault();ask(q.value)});lang.addEventListener('change',setLang);setLang();
