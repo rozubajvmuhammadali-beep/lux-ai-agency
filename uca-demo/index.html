@@ -74,7 +74,7 @@ function ask(text){
  let reply;
  if(sections.length){
   const intro={ru:'Я распознал несколько тем в вашем сообщении. Ответы по каждому пункту:',ky:'Билдирүүңүздөн бир нече теманы аныктадым. Ар бирине жооп:',en:'I found several topics in your message. Here are the answers:'}[lang.value];
-  reply=intro+'\n\n'+sections.map((x,i)=>(i+1)+'. '+x.title+'\\n'+x.answer).join('\n\n');
+  reply=intro+'\n\n'+sections.map((x,i)=>(i+1)+'. '+x.title+'\n'+x.answer).join('\n\n');
  }else{
   reply=d.fallback;
  }
