@@ -39,6 +39,45 @@ en:{hello:"Hello! I’m the Lux AI Agency demo assistant. Ask a general question
 const chat=document.getElementById('chat'),lang=document.getElementById('lang'),q=document.getElementById('q'),form=document.getElementById('form'),quick=document.getElementById('quick');
 function add(text,who){const d=document.createElement('div');d.className='msg '+who;d.textContent=text;chat.appendChild(d);chat.scrollTop=chat.scrollHeight}
 function setLang(){const d=data[lang.value];document.documentElement.lang=lang.value;q.placeholder=d.ph;document.getElementById('send').textContent=d.send;quick.innerHTML='';d.quick.forEach(t=>{const b=document.createElement('button');b.type='button';b.textContent=t;b.onclick=()=>ask(t);quick.appendChild(b)});chat.innerHTML='';add(d.hello,'bot')}
-function ask(text){if(!text.trim())return;add(text,'user');const d=data[lang.value],s=text.toLowerCase();let ans=d.fallback;for(const [keys,a] of d.answers){if(keys.some(k=>s.includes(k))){ans=a;break}}add(ans,'bot');q.value=''}
+function ask(text){
+ if(!text.trim())return;
+ add(text,'user');
+ const d=data[lang.value];
+ const s=text.toLocaleLowerCase(lang.value==='ky'?'ky-KG':lang.value==='ru'?'ru-RU':'en-US').replace(/[ё]/g,'е').replace(/[?!.,:;()]/g,' ').replace(/\\s+/g,' ').trim();
+ let ans=d.fallback;
+ const intents={
+  ru:{
+   status:['статус','проверить заявку','проверить статус','моя заявка','моей заявки','заявки провер'],
+   identity:['вы официальный','официальный бот','вы бот uca','вы представляете uca']
+  },
+  ky:{
+   status:['статус','арызымдын статусу','арыздын абалын','арызымды текшер','текшерип бер'],
+   identity:['расмий бот','ucaнын бот','ucaнын өкүлү']
+  },
+  en:{
+   status:['application status','check my application','status of my application','check the status'],
+   identity:['official bot','are you uca','represent uca']
+  }
+ }[lang.value];
+ if(intents.status.some(k=>s.includes(k))){
+  ans=({
+   ru:'Я не могу проверить статус вашей заявки: этот демонстрационный прототип не подключён к личным системам UCA. Пожалуйста, обратитесь напрямую в приёмную комиссию: admissions@ucentralasia.org. Не отправляйте сюда пароль или личные документы.',
+   ky:'Мен арызыңыздын статусун текшере албайм: бул демо-прототип UCAнын жеке системаларына туташкан эмес. Кабыл алуу комиссиясына түз кайрылыңыз: admissions@ucentralasia.org. Бул жерге сырсөз же жеке документтерди жөнөтпөңүз.',
+   en:'I can’t check your application status because this demo is not connected to UCA’s private systems. Please contact the Admissions Office directly at admissions@ucentralasia.org. Do not share passwords or personal documents here.'
+  })[lang.value];
+ } else if(intents.identity.some(k=>s.includes(k))){
+  ans=({
+   ru:'Нет. Я — независимый демонстрационный прототип Lux AI Agency, а не официальный бот UCA. Я не связан с системами университета.',
+   ky:'Жок. Мен Lux AI Agency тарабынан жасалган көз карандысыз демо-прототипмин, UCAнын расмий боту эмесмин. Университеттин системаларына туташкан эмесмин.',
+   en:'No. I am an independent Lux AI Agency demo prototype, not an official UCA bot. I am not connected to the university’s systems.'
+  })[lang.value];
+ } else {
+  for(const [keys,a] of d.answers){
+   if(keys.some(k=>s.includes(k))){ans=a;break;}
+  }
+ }
+ add(ans,'bot');
+ q.value='';
+}
 form.addEventListener('submit',e=>{e.preventDefault();ask(q.value)});lang.addEventListener('change',setLang);setLang();
 </script></body></html>
