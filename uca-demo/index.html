@@ -44,7 +44,7 @@ function ask(text){
  add(text,'user');
  const d=data[lang.value];
  const s=text.toLocaleLowerCase(lang.value==='ky'?'ky-KG':lang.value==='ru'?'ru-RU':'en-US')
-  .replace(/[ё]/g,'е').replace(/[?!.,:;()]/g,' ').replace(/\\s+/g,' ').trim();
+  .replace(/[ё]/g,'е').replace(/[?!.,:;()]/g,' ').replace(/\s+/g,' ').trim();
  const special={
   ru:{
    status:{keys:['статус','проверить заявку','проверить статус','моя заявка','моей заявки','заявки провер'],title:'Статус заявки',answer:'Я не могу проверить статус вашей заявки: этот демонстрационный прототип не подключён к личным системам UCA. Пожалуйста, обратитесь напрямую в приёмную комиссию: admissions@ucentralasia.org. Не отправляйте сюда пароль или личные документы.'},
@@ -74,7 +74,7 @@ function ask(text){
  let reply;
  if(sections.length){
   const intro={ru:'Я распознал несколько тем в вашем сообщении. Ответы по каждому пункту:',ky:'Билдирүүңүздөн бир нече теманы аныктадым. Ар бирине жооп:',en:'I found several topics in your message. Here are the answers:'}[lang.value];
-  reply=intro+'\\n\\n'+sections.map((x,i)=>(i+1)+'. '+x.title+'\\n'+x.answer).join('\\n\\n');
+  reply=intro+'\n\n'+sections.map((x,i)=>(i+1)+'. '+x.title+'\\n'+x.answer).join('\n\n');
  }else{
   reply=d.fallback;
  }
